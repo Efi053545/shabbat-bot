@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 import requests, os
 app = Flask(__name__)
-ADMIN_NUMBER = "972500000000"
+ADMIN_NUMBER = "972525716439"
 queued_messages = []
 is_shabbat = False
 def get_shabbat_times():

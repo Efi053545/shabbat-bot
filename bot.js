@@ -67,3 +67,54 @@ async function openGroup(jid){
     settings.lastAction='opened'; settings.lastError='אין תקלה'; save();
   }catch(e){ settings.lastError = 'פתיחה נכשלה: ' + e.message; save(); }
 }
+async function checkShabbat(){
+  const now = new Date();
+  for(const gid of settings.groups){
+    const t = await getTimes(281184);
+    if(!t.candle || !t.havdalah) continue;
+    const closeTime = new Date(t.candle.getTime() + settings.closeOffset*60000);
+    const openTime = new Date(t.havdalah.getTime() + settings.openOffset*60000);
+    if(now >= closeTime && now < openTime && settings.lastAction!=='closed' && settings.autoClose) await closeGroup(gid);
+    if(now >= openTime && settings.lastAction!=='opened' && settings.autoOpen) await openGroup(gid);
+  }
+}
+setInterval(checkShabbat, 60*1000);
+async function start(){
+  const { state, saveCreds } = await useMultiFileAuthState('auth');
+  const { version } = await fetchLatestBaileysVersion();
+  sock = makeWASocket({ version, logger: pino({level:'silent'}), auth: state, printQRInTerminal: false });
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', async (u)=>{
+    const { connection, lastDisconnect, qr } = u;
+    if(qr) qrcode.generate(qr, { small: true });
+    if(connection==='close'){
+      const should = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+      if(should) start();
+    }
+    if(connection==='open'){
+      ownerJid = sock.user.id;
+      console.log('מחובר! הבוט פעיל ✅');
+      checkShabbat();
+    }
+  });
+  sock.ev.on('messages.upsert', async ({ messages })=>{
+    const m = messages[0]; if(!m.message || m.key.fromMe) return;
+    const from = m.key.remoteJid;
+    const text = m.message.conversation || m.message.extendedTextMessage?.text || '';
+    if(text.trim()==='/start' && from.endsWith('@g.us')){
+      if(!settings.groups.includes(from)){ settings.groups.push(from); save(); }
+      await sock.sendMessage(from, { text: 'הבוט מחובר לקבוצה זו ✅\nהקבוצה תיסגר אוטומטית בכניסת שבת ותיפתח במוצאי שבת.' });
+      return;
+    }
+    if(from.endsWith('@s.whatsapp.net') && text.startsWith('/')){
+      const parts = text.split(' '); const cmd = parts[0];
+      if(cmd==='/add' && parts[1]){ if(!settings.groups.includes(parts[1])) settings.groups.push(parts[1]); save(); await sock.sendMessage(from,{text:'הקבוצה נוספה ✅'}); }
+      if(cmd==='/status'){ await sock.sendMessage(from,{text:`סטטוס: ${settings.lastAction}\nקבוצות: ${settings.groups.length}\nתקלה אחרונה: ${settings.lastError}`}); }
+      if(cmd==='/testclose' && settings.groups[0]) await closeGroup(settings.groups[0]);
+      if(cmd==='/testopen' && settings.groups[0]) await openGroup(settings.groups[0]);
+      if(cmd==='/msg'){ settings.shabbatMsg = text.replace('/msg ',''); save(); await sock.sendMessage(from,{text:'הודעת שבת עודכנה ✅'}); }
+      if(cmd==='/image'){ settings.imageUrl = parts[1]||''; save(); await sock.sendMessage(from,{text:'תמונה עודכנה ✅'}); }
+    }
+  });
+}
+start();

@@ -1,12 +1,14 @@
 {
-  "name": "shabbat-bot",
-  "version": "2.0.0",
-  "main": "bot.js",
+  "name": "shabbat-bot-new",
+  "version": "1.0.0",
+  "description": "בוט שבת עם QR ששולח את ה-QR לטלגרם",
+  "main": "index.js",
   "scripts": {
-    "start": "node bot.js"
+    "start": "node index.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.0",
-    "node-fetch": "^2.6.7"
+    "pino": "^9.0.0",
+    "qrcode": "^1.5.4"
   }
 }

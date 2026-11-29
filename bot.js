@@ -1,5 +1,5 @@
-// V2.0 - 29.11.2026
-const VERSION = '2.0'
+// FINAL - 29.11.2026 - לא נכנסים לאתר יותר
+const VERSION = '3.0 FINAL'
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys')
 const fs = require('fs')
 const fetch = require('node-fetch')
@@ -8,6 +8,7 @@ let settings = {
   owners: ['972525716439','972542428439'],
   shabbatText: 'שבת שלום לכל חברי הקבוצה 💐\n\nהקבוצה שלנו מכבדת, ושומרת שבת.\nהקבוצה תהיה חסומה לשליחת הודעות ,\nהחל מעכשיו, ועד למוצאי שבת.\n\nתקבלו את ההחלטה בהבנה בבקשה.\n\nשבת שלום לכולם ☺️🕯',
   motzashText: 'הסתיים זמן השקט של שבת או חג.',
+  timesText: '',
   image: 'https://i.imgur.com/2QZJ3kL.jpg',
   auto: true,
   fridayTimesSent: '',
@@ -26,6 +27,7 @@ async function getCityTimes(id){
   }catch(e){ return {candle:'', havdalah:''} }
 }
 async function buildTimesMsg(){
+  if(settings.timesText) return settings.timesText
   let cities = [{name:'ירושלים',id:281184},{name:'תל אביב',id:293397},{name:'חיפה',id:294801},{name:'באר שבע',id:295530}]
   let msg = '🕯️ *זמני שבת בכל הארץ:*\n\n'
   for(let c of cities){
@@ -37,19 +39,21 @@ async function buildTimesMsg(){
 async function sendTimes(sock){ if(!settings.groupId) return; await sock.sendMessage(settings.groupId,{text: await buildTimesMsg()}) }
 async function closeGroup(sock){
   try{
+    if(!settings.groupId) return 'אין קבוצה מוגדרת'
     await sock.groupSettingUpdate(settings.groupId,'announcement')
     await sock.sendMessage(settings.groupId,{image:{url:settings.image}, caption:settings.shabbatText})
     settings.lastClose = new Date().toISOString(); save()
     return 'הקבוצה נסגרה ✅'
-  }catch(e){ return 'שגיאה: '+e.message }
+  }catch(e){ return 'שגיאה בסגירה: '+e.message }
 }
 async function openGroup(sock){
   try{
+    if(!settings.groupId) return 'אין קבוצה מוגדרת'
     await sock.groupSettingUpdate(settings.groupId,'not_announcement')
     await sock.sendMessage(settings.groupId,{text:settings.motzashText})
     settings.lastOpen = new Date().toISOString(); save()
     return 'הקבוצה נפתחה ✅'
-  }catch(e){ return 'שגיאה: '+e.message }
+  }catch(e){ return 'שגיאה בפתיחה: '+e.message }
 }
 async function start(){
   const { state, saveCreds } = await useMultiFileAuthState('auth')
@@ -73,19 +77,20 @@ async function start(){
       if(text==='!סגור') await sock.sendMessage(from,{text: await closeGroup(sock)})
       if(text==='!פתח') await sock.sendMessage(from,{text: await openGroup(sock)})
       if(text==='!זמנים'){ await sendTimes(sock); await sock.sendMessage(from,{text:'נשלח לקבוצה ✅'}) }
-      if(text.startsWith('!שנה כניסה ')){ settings.shabbatText=text.replace('!שנה כניסה ',''); save(); await sock.sendMessage(from,{text:'טקסט כניסה עודכן ✅'}) }
+      if(text.startsWith('!שנה כניסה ')){ settings.shabbatText=text.replace('!שנה כניסה ',''); save(); await sock.sendMessage(from,{text:'טקסט כניסה עודכן ✅\n'+settings.shabbatText}) }
       if(text.startsWith('!שנה יציאה ')){ settings.motzashText=text.replace('!שנה יציאה ',''); save(); await sock.sendMessage(from,{text:'טקסט יציאה עודכן ✅'}) }
       if(text.startsWith('!שנה תמונה ')){ settings.image=text.replace('!שנה תמונה ',''); save(); await sock.sendMessage(from,{text:'תמונה עודכנה ✅'}) }
+      if(text.startsWith('!שנה זמנים ')){ settings.timesText=text.replace('!שנה זמנים ',''); save(); await sock.sendMessage(from,{text:'טקסט זמנים עודכן ✅'}) }
       if(text==='!אוטומטי דלוק'){ settings.auto=true; save(); await sock.sendMessage(from,{text:'אוטומטי דלוק ✅'}) }
       if(text==='!אוטומטי כבוי'){ settings.auto=false; save(); await sock.sendMessage(from,{text:'אוטומטי כבוי ✅'}) }
-      if(text==='!תקן'){ settings.auto=true; save(); await sock.sendMessage(from,{text:'תיקנתי הכל ✅'}) }
+      if(text==='!תקן'){ settings.auto=true; save(); await sock.sendMessage(from,{text:'תיקנתי הכל ✅\nאוטומטי דלוק, קבוצה: '+(settings.groupId||'לא מוגדרת')}) }
       if(text==='!הפעל מחדש'){ await sock.sendMessage(from,{text:'מפעיל מחדש...'}); process.exit(1) }
       if(text==='!גרסה'){ await sock.sendMessage(from,{text:`🤖 גרסה: ${VERSION}\nאוטומטי: ${settings.auto?'דלוק ✅':'כבוי ❌'}`}) }
       if(text==='!בדיקה'){ let t = await getCityTimes(281184); await sock.sendMessage(from,{text:`🔍 בדיקה:\n✅ חיבור: מחובר\n✅ קבוצה: ${settings.groupId?'מוגדרת ✅':'לא ❌'}\n✅ ירושלים: כניסה ${t.candle} | יציאה ${t.havdalah}\n✅ גרסה: ${VERSION}`}) }
       if(text==='!גיבוי'){ save(); await sock.sendMessage(from,{text:'💾 גיבוי נשמר ✅'}) }
-      if(text==='!סטטוס'){ await sock.sendMessage(from,{text:`🤖 סטטוס:\nאוטומטי: ${settings.auto?'דלוק ✅':'כבוי ❌'}\nקבוצה: ${settings.groupId||'לא מוגדרת'}\nגרסה: ${VERSION}`}) }
-      if(text==='!עזרה'){ await sock.sendMessage(from,{text:'!סגור\n!פתח\n!זמנים\n!שנה כניסה [טקסט]\n!שנה יציאה [טקסט]\n!שנה תמונה [קישור]\n!אוטומטי דלוק / כבוי\n!תקן\n!הפעל מחדש\n!גרסה\n!בדיקה\n!גיבוי\n!סטטוס'}) }
-    }catch(e){ console.log('שגיאה:', e.message) }
+      if(text==='!סטטוס'){ await sock.sendMessage(from,{text:`🤖 סטטוס בוט:\nאוטומטי: ${settings.auto?'דלוק ✅':'כבוי ❌'}\nקבוצה: ${settings.groupId||'לא מוגדרת'}\nסגירה אחרונה: ${settings.lastClose||'אין'}\nפתיחה אחרונה: ${settings.lastOpen||'אין'}\nתמונה: ${settings.image}\nגרסה: ${VERSION}`}) }
+      if(text==='!עזרה'){ await sock.sendMessage(from,{text:'!סגור - סגירה ידנית\n!פתח - פתיחה ידנית\n!זמנים - שליחת זמנים עכשיו\n!שנה כניסה [טקסט]\n!שנה יציאה [טקסט]\n!שנה תמונה [קישור]\n!שנה זמנים [טקסט]\n!אוטומטי דלוק / כבוי\n!תקן - תיקון באגים\n!הפעל מחדש\n!גרסה\n!בדיקה\n!גיבוי\n!סטטוס'}) }
+    }catch(e){ console.log('שגיאה בהודעה:', e.message) }
   })
   setInterval(async ()=>{
     try{
